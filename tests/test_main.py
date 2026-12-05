@@ -154,3 +154,123 @@ def test_delete_transaction(client):
     )
 
     assert get_response.status_code == 404
+
+def test_filter_transactions_by_type(client):
+    client.post(
+        "/transactions",
+        json={
+            "title": "Salary",
+            "amount": 3000,
+            "transaction_type": "income",
+            "category": "Work"
+        }
+    )
+
+    client.post(
+        "/transactions",
+        json={
+            "title": "Groceries",
+            "amount": 100,
+            "transaction_type": "expense",
+            "category": "Food"
+        }
+    )
+
+    response = client.get("/transactions?transaction_type=expense")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["title"] == "Groceries"
+    
+def test_filter_transactions_by_category(client):
+    client.post(
+        "/transactions",
+        json={
+            "title": "Groceries",
+            "amount": 100,
+            "transaction_type": "expense",
+            "category": "Food"
+        }
+    )
+
+    client.post(
+        "/transactions",
+        json={
+            "title": "Bus Fare",
+            "amount": 20,
+            "transaction_type": "expense",
+            "category": "Transport"
+        }
+    )
+
+    response = client.get("/transactions?category=Food")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["title"] == "Groceries"
+    
+def test_filter_transactions_by_type_and_category(client):
+    client.post(
+        "/transactions",
+        json={
+            "title": "Groceries",
+            "amount": 100,
+            "transaction_type": "expense",
+            "category": "Food"
+        }
+    )
+
+    client.post(
+        "/transactions",
+        json={
+            "title": "Salary",
+            "amount": 3000,
+            "transaction_type": "income",
+            "category": "Work"
+        }
+    )
+
+    client.post(
+        "/transactions",
+        json={
+            "title": "Restaurant",
+            "amount": 50,
+            "transaction_type": "expense",
+            "category": "Food"
+        }
+    )
+
+    response = client.get(
+        "/transactions?transaction_type=expense&category=Food"
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+    assert all(
+        transaction["transaction_type"] == "expense"
+        for transaction in response.json()
+    )
+def test_pagination(client):
+    # Create three transactions
+    for i in range(3):
+        client.post(
+            "/transactions",
+            json={
+                "title": f"Expense {i + 1}",
+                "amount": 100,
+                "transaction_type": "expense",
+                "category": "Food"
+            }
+        )
+
+    # Request only two transactions
+    response = client.get("/transactions?skip=0&limit=2")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+    # Request the next page
+    response = client.get("/transactions?skip=2&limit=2")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1

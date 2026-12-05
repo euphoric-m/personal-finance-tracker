@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 from app.database import engine, get_db
 from app import models, schemas
 
+from typing import Literal
+
 from decimal import Decimal
 from sqlalchemy import func
 
@@ -48,23 +50,45 @@ def create_transaction(
 
 
 @app.get("/transactions", response_model=list[schemas.TransactionResponse])
-def get_transactions(db: Session = Depends(get_db)):
-    return db.query(models.Transaction).order_by(
-        models.Transaction.date.desc()
-    ).all()
+def get_transactions(
+    transaction_type: Literal["income", "expense"] | None = None,
+    category: str | None = None,
+    skip: int = 0,
+    limit: int = 10,
+    db: Session = Depends(get_db)
+):
+    query = db.query(models.Transaction)
 
+    if transaction_type:
+        query = query.filter(
+            models.Transaction.transaction_type == transaction_type
+        )
+
+    if category:
+        query = query.filter(
+            models.Transaction.category.ilike(f"%{category}%")
+        )
+
+    return query.order_by(
+        models.Transaction.date.desc()
+    ).offset(skip).limit(limit).all()
 
 @app.get("/transactions/{transaction_id}", response_model=schemas.TransactionResponse)
-def get_transaction(transaction_id: int, db: Session = Depends(get_db)):
+def get_transaction(
+    transaction_id: int,
+    db: Session = Depends(get_db)
+):
     transaction = db.query(models.Transaction).filter(
         models.Transaction.id == transaction_id
     ).first()
 
     if transaction is None:
-        raise HTTPException(status_code=404, detail="Transaction not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Transaction not found"
+        )
 
     return transaction
-
 @app.put("/transactions/{transaction_id}", response_model=schemas.TransactionResponse)
 def update_transaction(
     transaction_id: int,
