@@ -30,3 +30,14 @@ htmlcov/
 # Operating system
 .DS_Store
 Thumbs.db
+
+## Features
+
+- Create income and expense transactions.
+- View all transactions.
+- Filter transactions by type and category.
+- Paginate transaction results.
+- Update existing transactions.
+- Delete transactions.
+- View income, expenses, and account balance summaries.
+- Export transactions to CSV.

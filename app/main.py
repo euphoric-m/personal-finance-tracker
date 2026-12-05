@@ -1,18 +1,23 @@
 
+import csv
+from io import StringIO
+from decimal import Decimal
+from typing import Literal
+
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import engine, get_db
 from app import models, schemas
 
-from typing import Literal
-
-from decimal import Decimal
-from sqlalchemy import func
 
 # Create database tables
 models.Base.metadata.create_all(bind=engine)
 
+
+# Create FastAPI application
 app = FastAPI(
     title="Makena Dev Studio - Personal Finance Tracker",
     description="Track income and expenses.",
@@ -20,16 +25,19 @@ app = FastAPI(
 )
 
 
+# Home endpoint
 @app.get("/")
 def home():
     return {"message": "Welcome to Personal Finance Tracker!"}
 
 
+# Health check endpoint
 @app.get("/health")
 def health():
     return {"status": "healthy"}
 
 
+# Create a transaction
 @app.post("/transactions", response_model=schemas.TransactionResponse)
 def create_transaction(
     transaction: schemas.TransactionCreate,
@@ -49,6 +57,7 @@ def create_transaction(
     return new_transaction
 
 
+# Get all transactions with optional filters and pagination
 @app.get("/transactions", response_model=list[schemas.TransactionResponse])
 def get_transactions(
     transaction_type: Literal["income", "expense"] | None = None,
@@ -73,7 +82,56 @@ def get_transactions(
         models.Transaction.date.desc()
     ).offset(skip).limit(limit).all()
 
-@app.get("/transactions/{transaction_id}", response_model=schemas.TransactionResponse)
+
+# Export transactions to CSV
+# Keep this route before /transactions/{transaction_id}
+@app.get("/transactions/export")
+def export_transactions(db: Session = Depends(get_db)):
+    output = StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "ID",
+        "Title",
+        "Amount",
+        "Type",
+        "Category",
+        "Description",
+        "Date"
+    ])
+
+    transactions = db.query(models.Transaction).order_by(
+        models.Transaction.date.desc()
+    ).all()
+
+    for transaction in transactions:
+        writer.writerow([
+            transaction.id,
+            transaction.title,
+            transaction.amount,
+            transaction.transaction_type,
+            transaction.category,
+            transaction.description,
+            transaction.date.strftime("%Y-%m-%d %H:%M:%S")
+            if transaction.date else ""
+        ])
+
+    output.seek(0)
+
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": "attachment; filename=transactions.csv"
+        }
+    )
+
+
+# Get one transaction by ID
+@app.get(
+    "/transactions/{transaction_id}",
+    response_model=schemas.TransactionResponse
+)
 def get_transaction(
     transaction_id: int,
     db: Session = Depends(get_db)
@@ -89,7 +147,13 @@ def get_transaction(
         )
 
     return transaction
-@app.put("/transactions/{transaction_id}", response_model=schemas.TransactionResponse)
+
+
+# Update a transaction
+@app.put(
+    "/transactions/{transaction_id}",
+    response_model=schemas.TransactionResponse
+)
 def update_transaction(
     transaction_id: int,
     transaction_data: schemas.TransactionCreate,
@@ -100,7 +164,10 @@ def update_transaction(
     ).first()
 
     if transaction is None:
-        raise HTTPException(status_code=404, detail="Transaction not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Transaction not found"
+        )
 
     update_data = transaction_data.model_dump(exclude_unset=True)
 
@@ -113,6 +180,7 @@ def update_transaction(
     return transaction
 
 
+# Delete a transaction
 @app.delete("/transactions/{transaction_id}")
 def delete_transaction(
     transaction_id: int,
@@ -123,7 +191,10 @@ def delete_transaction(
     ).first()
 
     if transaction is None:
-        raise HTTPException(status_code=404, detail="Transaction not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Transaction not found"
+        )
 
     db.delete(transaction)
     db.commit()
@@ -131,6 +202,7 @@ def delete_transaction(
     return {"message": "Transaction deleted successfully"}
 
 
+# Get financial summary
 @app.get("/summary")
 def get_summary(db: Session = Depends(get_db)):
     total_income = db.query(
